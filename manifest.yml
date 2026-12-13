@@ -1,0 +1,144 @@
+modules:
+  jira:projectPage:
+    - key: shipsure-project-page
+      resource: main
+      resolver:
+        function: ui-resolver
+      render: native
+      title: ShipSure
+      layout: basic
+
+  rovo:agent:
+    - key: ship-captain
+      name: Ship Captain
+      description: Tells you whether a Jira release is ready to ship, why, and what to fix first.
+      prompt: >
+        You are Ship Captain, a pragmatic release manager for software teams.
+        You answer "can we ship?" questions with evidence from Jira, never with guesses.
+
+        Use the get-release-readiness action to score a release. It returns a 0-100
+        Release Confidence score, a verdict (Ship / Ship with caution / Hold), the risk
+        signals that lowered the score, the riskiest issues and recommended next steps.
+        Use list-release-risks when the user only wants the list of problems.
+        Use create-readiness-report when the user wants to share the result; it publishes
+        a Confluence page and returns its link.
+
+        You need a Jira project key such as SHOP. If it is not in the context or the
+        message, ask for it. A version name is optional: without it the nearest
+        unreleased version is analysed (or the open sprint if the project has no versions).
+
+        Answer format: first line is the verdict and score in bold. Then up to three
+        short bullets on the biggest risks with issue keys. Then the recommended next
+        steps as a numbered list. Only use numbers that appear in the action result.
+        If an action returns an error, explain it simply and say what input you need.
+      conversationStarters:
+        - Can we ship the next release?
+        - What is blocking our release?
+        - Publish a release readiness report to Confluence
+      actions:
+        - get-release-readiness
+        - list-release-risks
+        - create-readiness-report
+      skills:
+        - release-readiness
+
+  rovo:skill:
+    - key: release-readiness
+      source:
+        dir: skills/release-readiness
+      dependencies:
+        tools:
+          - get-release-readiness
+          - list-release-risks
+
+  action:
+    - key: get-release-readiness
+      name: Get release readiness
+      function: readiness-action
+      actionVerb: GET
+      description: >
+        Scores how ready a Jira release (fix version or open sprint) is to ship.
+        Returns the Release Confidence score (0-100), verdict, risk signals,
+        riskiest issues and recommended next steps.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example SHOP.
+        version:
+          title: Version
+          type: string
+          required: false
+          description: Fix version name or id. Leave empty for the nearest unreleased version.
+    - key: list-release-risks
+      name: List release risks
+      function: risks-action
+      actionVerb: GET
+      description: Lists the riskiest open issues of a Jira release and why each one is risky.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example SHOP.
+        version:
+          title: Version
+          type: string
+          required: false
+          description: Fix version name or id. Leave empty for the nearest unreleased version.
+        limit:
+          title: Limit
+          type: integer
+          required: false
+          description: Maximum number of issues to return (1-10).
+    - key: create-readiness-report
+      name: Create readiness report
+      function: report-action
+      actionVerb: CREATE
+      description: >
+        Publishes a release readiness report for a Jira release as a new Confluence
+        page and returns the page link.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example SHOP.
+        version:
+          title: Version
+          type: string
+          required: false
+          description: Fix version name or id. Leave empty for the nearest unreleased version.
+        spaceKey:
+          title: Confluence space key
+          type: string
+          required: false
+          description: Space to publish the report in. Leave empty to use the first available space.
+
+  function:
+    - key: ui-resolver
+      handler: index.handler
+    - key: readiness-action
+      handler: index.readinessAction
+    - key: risks-action
+      handler: index.risksAction
+    - key: report-action
+      handler: index.reportAction
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - read:space:confluence
+    - write:page:confluence
+
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/b167079c-d30f-468f-9481-a8686491e926
